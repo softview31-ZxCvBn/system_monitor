@@ -1,240 +1,271 @@
-import os
 import getpass
+import logging
+import os
 import platform
 import shutil
-import psutil
-import logging
 
-# Logging
-logging.basicConfig(filename="monitor.log",
-                    level=logging.DEBUG,
-                    format="%(asctime)s - %(levelname)s - %(message)s")
+import psutil
+
+
+logging.basicConfig(
+    filename="monitor.log",
+    level=logging.DEBUG,
+    format="%(asctime)s - %(levelname)s - %(message)s",
+)
+
+
+def prompt_choice(prompt, choices):
+    while True:
+        choice = input(f"\n{prompt}\nChoose {', '.join(choices)}: ").strip()
+        if choice in choices:
+            return choice
+        print(f"Please enter one of: {', '.join(choices)}.")
+
+
+def prompt_yes_no(prompt):
+    while True:
+        answer = input(f"\n{prompt} (y/n): ").strip().lower()
+        if answer in {"y", "yes"}:
+            return True
+        if answer in {"n", "no"}:
+            return False
+        print("Please answer 'y' or 'n'.")
+
 
 def system_info():
     logging.info("Getting system information...")
-    # System Information
     os_name = platform.system()
     pwd = os.getcwd()
     username = getpass.getuser()
     hostname = platform.node()
     python_version = platform.python_version()
 
-    # Display
-    print("-" * 10, "System Information", "=" * 10) # Starting line
+    print("\n" + "=" * 10 + " System Information " + "=" * 10)
     print(f"""
-    1. Operating System : {os_name}
-    2. Hostname         : {hostname}
-    3. Username         : {username}
-    4. Current Directory: {pwd}
-    5. Python Version   : {python_version}""")
-    print("=" * 40) # Ending line
-    logging.info("System information collecting... Done")
-
+  Operating System : {os_name}
+  Hostname         : {hostname}
+  Username         : {username}
+  Current Directory: {pwd}
+  Python Version   : {python_version}
+""")
+    print("=" * 40)
+    logging.info("System information collection completed.")
 
 
 def resource_info():
     logging.info("Getting resource information...")
-    # Disk Information
     du_info = shutil.disk_usage("/")
-    du_total = du_info[0] / 1024 ** 2 # convert to megabyte
-    du_free = du_info[2] / 1024 ** 2
+    du_total = du_info.total / 1024 ** 2
+    du_free = du_info.free / 1024 ** 2
 
-    # RAM Information
     ram_info = psutil.virtual_memory()
-    ram_usage = f'{ram_info[2]}%'
-    ram_total = ram_info[0]  / 1024 ** 3
-    ram_available = ram_info[1] / 1024 ** 3
+    ram_usage = f"{ram_info.percent}%"
+    ram_total = ram_info.total / 1024 ** 3
+    ram_available = ram_info.available / 1024 ** 3
 
-    # Display
-    print("=" * 10, "Resource Information", "=" * 10)
+    print("\n" + "=" * 10 + " Resource Information " + "=" * 10)
     print(f"""
-    1. Total RAM        : {ram_total:.2f} GB
-    2. Available RAM    : {ram_available:.2f} GB
-    3. RAM Used         : {ram_usage}
-    4. Total Disk       : {du_total:.2f} MB / {du_total/1024:.2f} GB
-    5. Free             : {du_free:.2f} MB / {du_free/1024:.2f} GB""")
+  Total RAM        : {ram_total:.2f} GB
+  Available RAM    : {ram_available:.2f} GB
+  RAM Used         : {ram_usage}
+  Total Disk       : {du_total:.2f} MB / {du_total / 1024:.2f} GB
+  Free Disk        : {du_free:.2f} MB / {du_free / 1024:.2f} GB
+""")
     print("=" * 40)
-    logging.info("Resource information collecting... Done")
-
-
-
+    logging.info("Resource information collection completed.")
 
 
 def process_info():
     logging.info("Getting process information...")
-    pids = psutil.pids()
-    print("=" * 10, "Process Information", "=" * 10)
-    print("PID\tProcess Name\tStatus")
-    print("-" * 30)
-    for processes in pids:
-        p = psutil.Process(processes)
-        process_name = p.name()
-        process_id = p.pid
-        process_status = p.status()
-        print(f"{process_id}\t{process_name}\t\t{process_status}")
-    print("=" * 30, "\n")
-    while True:
-        search_process = input("Do you wish to search any process? (y/n) : ").lower()
-        if search_process == "y":
-            print("1. search by name\n2. search by pid")
-            search_option = input("enter your choice : ")
-            if search_option == '1':
-                try:
-                    search_name = input("enter process name : ")
-                    for i in pids:
-                        if search_name in psutil.Process(i).name():
-                            print(f"\nProcess ID found : {i}\n")
-                except psutil.NoSuchProcess:
-                    print("Mo such process found")
-                except psutil.AccessDenied:
-                    print("Unable to search. Access Denied")
-            elif search_option == '2':
-                try:
-                    search_pid = int(input("enter process id : "))
-                    print(f"\nProcess name found : {psutil.Process(search_pid).name()}\n")
-                except ValueError:
-                    print("Must be int/numbers only.")
-                except psutil.NoSuchProcess:
-                    print(f"No such process Pid found (pid={search_pid})")
-                except psutil.AccessDenied:
-                    print("Unable to search. Access denied.")
-            else:
-                print("Invalid choice.")
-        else:
+    print("\n" + "=" * 10 + " Process Information " + "=" * 10)
+    print(f"{'PID':<8}{'Process Name':<30}{'Status'}")
+    print("-" * 50)
+
+    for process_id in psutil.pids():
+        try:
+            process = psutil.Process(process_id)
+            print(f"{process.pid:<8}{process.name():<30}{process.status()}")
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            continue
+
+    print("=" * 50)
+
+    while prompt_yes_no("Would you like to search for a running process?"):
+        search_option = prompt_choice(
+            "How would you like to search?",
+            ["name", "pid", "cancel"],
+        )
+
+        if search_option == "cancel":
             break
+        if search_option == "name":
+            search_name = input("\nEnter part or all of the process name: ").strip()
+            if not search_name:
+                print("Process name cannot be empty.")
+                continue
 
-    print("=" * 40)
-    logging.info("Process information collecting... Done")
+            matches = []
+            for process_id in psutil.pids():
+                try:
+                    process = psutil.Process(process_id)
+                    if search_name.lower() in process.name().lower():
+                        matches.append((process.pid, process.name(), process.status()))
+                except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                    continue
 
+            if matches:
+                print("\nMatching processes:")
+                for pid, name, status in matches:
+                    print(f"  PID {pid}: {name} ({status})")
+            else:
+                print(f"No running process matched '{search_name}'.")
+        else:
+            pid_text = input("\nEnter the process ID (for example, 1234): ").strip()
+            try:
+                search_pid = int(pid_text)
+                process = psutil.Process(search_pid)
+                print(
+                    f"\nProcess found: {process.name()} "
+                    f"(PID {process.pid}, status: {process.status()})"
+                )
+            except ValueError:
+                print("The process ID must contain numbers only.")
+            except psutil.NoSuchProcess:
+                print(f"No running process was found with PID {pid_text}.")
+            except psutil.AccessDenied:
+                print("Access to that process was denied.")
+            except psutil.ZombieProcess:
+                print(f"PID {pid_text} belongs to a zombie process.")
 
+    logging.info("Process information collection completed.")
 
 
 def filesystem_inspection():
-    logging.info("Inspecting Filesystem...")
-    # Display
-    print("=" * 10, "Filesystem Management", "=" * 10)
+    logging.info("Inspecting filesystem...")
+    print("\n" + "=" * 10 + " Filesystem Inspection " + "=" * 10)
     print("""
-    1. List specific directory files
-    2. Identify files and directories
-    3. Display file size
-    4. Check whether file exists
-    5. Display file's absolute path
-    """)
+  1 - List files in a directory
+  2 - Separate files from subdirectories
+  3 - Display a file's size
+  4 - Check whether a path exists
+  5 - Display a path's absolute location
+""")
     print("=" * 40)
 
-    # User I/O
-    choice = input("enter your choice : ")
+    choice = prompt_choice(
+        "What would you like to inspect?",
+        ["1", "2", "3", "4", "5"],
+    )
 
-    # Option 1
     if choice == "1":
+        directory = input("\nEnter the directory to list (for example, /tmp): ").strip()
         try:
-            dir_to_list = input("enter directory : ")
-            list_dir_output = os.listdir(dir_to_list)
-            print(f"\nShowing {dir_to_list} directory contents :\n")
-            for j in list_dir_output:
-                print(j)
-            print("")
+            entries = os.listdir(directory)
+            print(f"\nContents of '{directory}':")
+            for entry in entries:
+                print(f"  {entry}")
         except FileNotFoundError:
-            print(f"No such file or directory: '{dir_to_list}'")
+            print(f"No directory was found at '{directory}'.")
+        except NotADirectoryError:
+            print(f"'{directory}' is a file, not a directory.")
+        except PermissionError:
+            print(f"Permission to read '{directory}' was denied.")
 
-    # Option 2
     elif choice == "2":
-        file = []
-        directory = []
+        directory = input("\nEnter the directory to inspect: ").strip()
         try:
-            get_dir = input("enter the directory : ")
-            for k in os.listdir(get_dir):
-                path = os.path.join(get_dir, k)
+            files = []
+            directories = []
+            for entry in os.listdir(directory):
+                path = os.path.join(directory, entry)
                 if os.path.isfile(path):
-                    file.append(k)
+                    files.append(entry)
                 elif os.path.isdir(path):
-                    directory.append(k)
-                else:
-                    print(f"{k} : seems it isn't a file or directory")
-            print("\nListing files for :", get_dir, "\n")                                     for f in file:                                                                        print(f, end=', ')
-                print("")
-            print("Listing directories for :", get_dir, "\n")
-            for d in directory:
-                print(d, end=', ')
-        except FileNotFoundError:
-            print(f"No such file or directory: '{get_dir}'")
+                    directories.append(entry)
 
-    # Option 3
+            print(f"\nFiles in '{directory}':")
+            print("  " + (", ".join(files) if files else "(none)"))
+            print(f"\nSubdirectories in '{directory}':")
+            print("  " + (", ".join(directories) if directories else "(none)"))
+        except FileNotFoundError:
+            print(f"No directory was found at '{directory}'.")
+        except NotADirectoryError:
+            print(f"'{directory}' is a file, not a directory.")
+        except PermissionError:
+            print(f"Permission to read '{directory}' was denied.")
+
     elif choice == "3":
         while True:
+            path = input("\nEnter the file path to inspect: ").strip()
             try:
-                get_path = input("enter filepath : ")
-                file_size = os.path.getsize(get_path)
-                print(f"{get_path} file size : {file_size} bytes")
+                file_size = os.path.getsize(path)
+                print(f"\n'{path}' is {file_size:,} bytes.")
                 break
             except FileNotFoundError:
-                print(f"No such file found '{get_path}'")
-                continue
-        convert_ask = input("do you wish to convert bytes to bigger units? (y/n) : ").lower()
-        if convert_ask == "y":
-            get_unit = input("Convert to G(B), M(B), K(B) : ")
-            if get_unit == "G":
-                print(f"{file_size / 1024 ** 3:.2f} GB")
-            elif get_unit == "M":
-                print(f"{file_size / 1024 ** 2:.2f} MB")
-            elif get_unit == "K":
-                print(f"{file_size / 1024:.2f} KB")
-            else:
-                print("Invalid input.")
-        elif convert_ask == "n":
-            print("")
-        else:
-            print("Invalid Choice.")
+                print(f"No file was found at '{path}'.")
+                if not prompt_yes_no("Would you like to try another path?"):
+                    return
+            except IsADirectoryError:
+                print(f"'{path}' is a directory, not a file.")
+                if not prompt_yes_no("Would you like to try another path?"):
+                    return
 
-    # Option 4
+        if prompt_yes_no("Would you like to convert this size to another unit?"):
+            unit = prompt_choice(
+                "Choose a unit:",
+                ["GB", "MB", "KB"],
+            )
+            divisors = {"GB": 1024 ** 3, "MB": 1024 ** 2, "KB": 1024}
+            print(f"Size: {file_size / divisors[unit]:.2f} {unit}")
+
     elif choice == "4":
-        get_path = input("enter filepath : ")
-        if os.path.exists(get_path):
-            print(f"filepath : {get_path} exists.")
+        path = input("\nEnter the path to check: ").strip()
+        if os.path.exists(path):
+            kind = "directory" if os.path.isdir(path) else "file"
+            print(f"'{path}' exists and is a {kind}.")
         else:
-            print(f"filepath : {get_path} doesn't exist.")
+            print(f"No file or directory exists at '{path}'.")
 
-    # Option 5
     elif choice == "5":
-        get_path = input("enter filepath : ")
-        absolute_path = os.path.abspath(get_path)
+        path = input("\nEnter the path to resolve: ").strip()
+        absolute_path = os.path.abspath(path)
         if os.path.exists(absolute_path):
-            print(f"Absolute path found : {absolute_path}")
+            print(f"Absolute path: {absolute_path}")
         else:
-            print("Absolute path not found")
-    else:
-        print("Invalid Choice")
-        filesystem_inspection()
-    logging.info("Inspecting filesystem... Done")
+            print(f"The absolute path is {absolute_path}, but that path does not exist.")
 
+    logging.info("Filesystem inspection completed.")
 
 
 def menu():
-    # Display
-    print("=" * 10, "System Monitor", "=" * 10)
+    print("\n" + "=" * 10 + " System Monitor " + "=" * 10)
     print("""
-    1: SYSTEM INFORMATION
-    2: RESOURCE INFORMATION
-    3: PROCESS INFORMATION
-    4: FILESYSTEM INSPECTION
-    0: EXIT 
-    """)
+  1 - View system information
+  2 - View resource usage
+  3 - Inspect running processes
+  4 - Inspect the filesystem
+  0 - Exit
+""")
+    print("=" * 40)
 
-    # Executing function by user's choice
     while True:
-        user_choice = input("enter your choice : ")
+        choice = prompt_choice(
+            "What would you like to do?",
+            ["1", "2", "3", "4", "0"],
+        )
 
-        if user_choice == "1":
+        if choice == "1":
             system_info()
-        elif user_choice == "2":
+        elif choice == "2":
             resource_info()
-        elif user_choice == "3":
+        elif choice == "3":
             process_info()
-        elif user_choice == "4":
+        elif choice == "4":
             filesystem_inspection()
-        elif user_choice == "0":
-            print("Goodbye")
-            break
         else:
-            print("Invalid choice")
-menu()
+            print("\nThanks for using System Monitor. Goodbye!")
+            break
+
+
+if __name__ == "__main__":
+    menu()
